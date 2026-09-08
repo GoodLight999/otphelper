@@ -1,0 +1,55 @@
+name: Fast APK export
+
+on:
+  push:
+    branches:
+      - agent/fast-apk-export-20260909
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+      - name: Build normal debug and release APKs
+        run: >-
+          ./gradlew --no-daemon
+          :app:assembleNormalDebug
+          :app:assembleNormalRelease
+          --stacktrace
+      - name: Prepare offline signing bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="fast-apk-export"
+          mkdir -p "$out/apks" "$out/apksigner/lib"
+          find app/build/outputs/apk/normal -type f -name '*.apk' -exec cp '{}' "$out/apks/" ';'
+          latest_build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          cp "$latest_build_tools/apksigner" "$out/apksigner/apksigner"
+          cp "$latest_build_tools/lib/apksigner.jar" "$out/apksigner/lib/apksigner.jar"
+          chmod +x "$out/apksigner/apksigner"
+          printf '%s\n' \
+            'CI build input only. Sign with the repository-pinned permanent key before installation.' \
+            > "$out/README-NOT-FOR-INSTALL.txt"
+          sha256sum "$out"/apks/*.apk > "$out/INPUT-SHA256SUMS.txt"
+      - name: Upload APK signing inputs
+        uses: actions/upload-artifact@v7
+        with:
+          name: otphelper-fast-apk-signing-inputs
+          path: fast-apk-export
+          if-no-files-found: error
+          retention-days: 1
