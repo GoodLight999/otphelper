@@ -121,32 +121,6 @@ jobs:
       - name: Verify fixed signing certificate
         if: steps.signing.outputs.available == 'true'
         run: .github/scripts/verify-fixed-signing.sh
-      - name: Prepare validation APKs for offline permanent re-signing
-        if: success() && steps.signing.outputs.available != 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          export_dir="app/build/outputs/offline-resigning"
-          mkdir -p "$export_dir/apks" "$export_dir/apksigner/lib"
-          find app/build/outputs/apk -type f -name '*.apk' -exec cp '{}' "$export_dir/apks/" ';'
-          latest_build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
-          cp "$latest_build_tools/apksigner" "$export_dir/apksigner/apksigner"
-          cp "$latest_build_tools/lib/apksigner.jar" "$export_dir/apksigner/lib/apksigner.jar"
-          chmod +x "$export_dir/apksigner/apksigner"
-          cat > "$export_dir/README-NOT-FOR-INSTALL.txt" <<'EOF'
-          THESE APKs ARE CI VALIDATION INPUTS ONLY.
-          They are signed with a disposable CI key and MUST NOT be installed or distributed.
-          They exist solely so the operator can replace the disposable signature offline with the repository-pinned permanent signer.
-          EOF
-          sha256sum "$export_dir"/apks/*.apk > "$export_dir/VALIDATION-APK-SHA256SUMS.txt"
-      - name: Export disposable validation APKs for offline signing
-        if: success() && steps.signing.outputs.available != 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: otphelper-validation-apks-NOT-FOR-INSTALL
-          path: app/build/outputs/offline-resigning
-          if-no-files-found: error
-          retention-days: 1
       - name: Refuse disposable APK distribution
         if: always() && steps.signing.outputs.available != 'true'
         run: >-
