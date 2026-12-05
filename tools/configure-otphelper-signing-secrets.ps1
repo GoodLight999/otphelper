@@ -12,7 +12,7 @@ param(
 
     [string]$VerificationWorkflow = 'ci.yml',
 
-    [string]$VerificationRef = 'agent/magicos-resilience-and-backup',
+    [string]$VerificationRef = 'main',
 
     [switch]$TriggerVerificationWorkflow,
 

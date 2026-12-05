@@ -4,12 +4,22 @@ on:
   release:
     types: [prereleased]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Validated commit to build"
+        type: string
+        required: true
+      publish_prerelease:
+        description: "Create (or refresh) a GitHub prerelease for this commit"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 concurrency:
-  group: otphelper-fork-release-${{ github.ref }}
+  group: otphelper-fork-release-${{ inputs.ref || github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -21,6 +31,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
         with:
+          ref: ${{ inputs.ref || '' }}
           persist-credentials: false
 
       - name: Set up JDK 17
@@ -48,7 +59,9 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "$KEYSTORE_B64" || -z "$KEYSTORE_PASSWORD" || -z "$KEY_ALIAS" || -z "$KEY_PASSWORD" ]]; then
-            echo "::error::Fork release refused: permanent signing Secrets are incomplete."
+            message="Fork release refused: permanent signing Secrets are incomplete. Restore the existing JKS with tools/configure-otphelper-signing-secrets.ps1 (docs/SIGNING_MIGRATION.md). Never generate a replacement key."
+            echo "::error::$message"
+            echo "$message" >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
 
@@ -100,6 +113,7 @@ jobs:
           CERTIFICATE_SHA256: ${{ steps.signing.outputs.certificate_sha256 }}
         run: |
           set -euo pipefail
+          BUILD_SHA="$(git rev-parse HEAD)"
           release_dir="app/build/outputs/fork-release"
           mkdir -p "$release_dir"
           mapfile -t apks < <(find app/build/outputs/apk -type f -path '*/release/*.apk' -print | sort)
@@ -114,7 +128,7 @@ jobs:
           {
             "schema": "otphelper.fork-release",
             "version": 2,
-            "commit": "${GITHUB_SHA}",
+            "commit": "${BUILD_SHA}",
             "certificateSha256": "${CERTIFICATE_SHA256}",
             "certificatePinSource": ".github/signing/otphelper-cert-sha256.txt",
             "distribution": "GoodLight999/otphelper GitHub prerelease only"
@@ -124,7 +138,7 @@ jobs:
           cat "$release_dir/release-metadata.json"
 
       - name: Upload fixed-signed release APKs for manual dispatch
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || inputs.publish_prerelease
         uses: actions/upload-artifact@v7
         with:
           name: otphelper-fixed-signed-release-apks
@@ -154,6 +168,50 @@ jobs:
               app/build/outputs/fork-release/release-metadata.json
           )
           gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+
+      - name: Publish verified prerelease for this commit
+        if: inputs.publish_prerelease
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha="$(git rev-parse HEAD)"
+          version_name="$(sed -n 's/^ *versionName = "\(.*\)"/\1/p' app/build.gradle.kts | head -n1)"
+          version_code="$(sed -n 's/^ *versionCode = \([0-9]*\)/\1/p' app/build.gradle.kts | head -n1)"
+          if [[ -z "$version_name" || -z "$version_code" ]]; then
+            echo "Could not read versionName/versionCode from app/build.gradle.kts" >&2
+            exit 1
+          fi
+          tag="v${version_name}-magic-${sha:0:7}"
+          mapfile -t assets < <(
+            find app/build/outputs/apk -type f -path '*/release/*.apk' -print | sort
+            printf '%s\n' \
+              app/build/outputs/fork-release/SHA256SUMS.txt \
+              app/build/outputs/fork-release/release-metadata.json
+          )
+          notes="$RUNNER_TEMP/release-notes.md"
+          {
+            echo "Fixed-signed OTP Helper fork build \`${version_name}-magic\` (versionCode ${version_code}) from \`${sha}\`."
+            echo
+            echo "Every check passed before publication: unit tests (including the fork detection corpus), lint, APK manifest/permission/privacy contracts, Android API 35/36 emulator tests and the repository-pinned signing certificate."
+            echo
+            echo "- Install \`otp-helper--normal-release-*.apk\` over an existing permanent-signed installation; no uninstall is needed."
+            echo "- Certificate SHA-256: \`$(tr -d ':[:space:]' < .github/signing/otphelper-cert-sha256.txt)\`"
+            echo "- Physical HONOR checks in docs/HONOR_PHYSICAL_TEST_PLAN.md are not automated."
+          } > "$notes"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" "${assets[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$tag" "${assets[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$sha" \
+              --prerelease \
+              --generate-notes \
+              --title "OTP Helper ${version_name}-magic (${sha:0:7})" \
+              --notes-file "$notes"
+          fi
+          echo "Published prerelease $tag" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Confirm fork-only distribution boundary
         run: >-

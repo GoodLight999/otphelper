@@ -1,22 +1,42 @@
 name: Upstream sync
 
+# Daily: merge jd1378/otphelper:main into the fork, run every fork check against the merge result,
+# fast-forward main only when all of them pass, and publish a fixed-signed prerelease.
+#
+# Pushes and pull requests made with GITHUB_TOKEN do not start other workflows, so this workflow
+# calls the validation and release workflows itself instead of relying on push/pull_request events.
+# Scheduled runs only execute from the default branch (main).
+
 on:
   workflow_dispatch:
   schedule:
-    - cron: "23 3 * * 1"
+    - cron: "23 18 * * *" # 03:23 JST
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
 
 jobs:
-  sync:
+  merge:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: write
+    outputs:
+      changed: ${{ steps.merge.outputs.changed }}
+      conflict: ${{ steps.merge.outputs.conflict }}
+      branch: ${{ steps.merge.outputs.branch }}
+      sha: ${{ steps.merge.outputs.sha }}
+      base_sha: ${{ steps.merge.outputs.base_sha }}
+      upstream_sha: ${{ steps.merge.outputs.upstream_sha }}
     steps:
       - name: Check out fork
         uses: actions/checkout@v6
         with:
+          ref: main
           fetch-depth: 0
 
       - name: Merge upstream into a bot branch
@@ -28,99 +48,203 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git remote add upstream "https://github.com/${UPSTREAM_REPOSITORY}.git"
-          git fetch upstream main
+          git fetch --no-tags upstream main
 
           upstream_sha="$(git rev-parse upstream/main)"
           base_sha="$(git rev-parse origin/main)"
-          branch="bot/upstream-sync-$(date -u +%Y%m%d)"
-          git switch -C "$branch" origin/main
+          {
+            echo "upstream_sha=$upstream_sha"
+            echo "base_sha=$base_sha"
+          } >> "$GITHUB_OUTPUT"
 
-          if ! git merge --no-ff --no-edit upstream/main; then
-            report="$GITHUB_WORKSPACE/upstream-sync-conflict.md"
+          if git merge-base --is-ancestor "$upstream_sha" "$base_sha"; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Upstream \`$upstream_sha\` is already contained in fork main." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          branch="bot/upstream-sync-${upstream_sha:0:7}"
+          git switch -C "$branch" origin/main
+          report="$GITHUB_WORKSPACE/upstream-sync-report.md"
+          {
+            echo "# OTP Helper upstream sync"
+            echo
+            echo "- fork main: \`$base_sha\`"
+            echo "- upstream main: \`$upstream_sha\`"
+            echo "- branch: \`$branch\`"
+            echo
+            echo "## Incoming upstream commits"
+            echo
+            git log --no-merges --format='- `%h` %s (%an)' "$base_sha..$upstream_sha"
+            echo
+            echo "## Upstream files changed"
+            echo
+            git diff --stat "$(git merge-base "$base_sha" "$upstream_sha")" "$upstream_sha" | tail -n 40 | sed 's/^/    /'
+          } > "$report"
+
+          if ! git merge --no-ff --no-edit -m "Merge upstream jd1378/otphelper ${upstream_sha:0:7}" upstream/main; then
             {
-              echo "# OTP Helper upstream sync conflict"
               echo
-              echo "- detected: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-              echo "- fork base: \`$base_sha\`"
-              echo "- upstream: \`$upstream_sha\`"
-              echo "- attempted branch: \`$branch\`"
+              echo "## Merge conflict"
               echo
-              echo "## Unmerged paths"
-              echo
-              git diff --name-only --diff-filter=U | sed 's/^/- `/' | sed 's/$/`/'
-              echo
-              echo "## Status at conflict"
+              git diff --name-only --diff-filter=U | sed 's/^/- `/; s/$/`/'
               echo
               echo '```text'
               git status --short
               echo '```'
               echo
-              echo "Resolve manually while preserving the contracts in:"
-              echo
-              echo "- \`docs/CURRENT_HANDOFF.md\`"
-              echo "- \`docs/FORK_MAINTENANCE.md\`"
-              echo "- \`docs/PLATFORM_CONTRACTS.md\`"
-              echo "- \`docs/SIGNING_MIGRATION.md\`"
-              echo "- \`docs/DATA_BACKUP_POLICY.md\`"
-              echo "- \`docs/HONOR_PHYSICAL_TEST_PLAN.md\`"
-            } > "$report"
+              echo "Resolve on a branch from main, keeping both sides where possible, and preserve the"
+              echo "contracts in docs/PROJECT_CONTINUITY.md, docs/FORK_MAINTENANCE.md and"
+              echo "docs/OTP_DETECTION_REGRESSIONS.md. Never accept ours/theirs wholesale for manifests,"
+              echo "listeners, persistence, phrase defaults/migration, signing or release workflows."
+            } >> "$report"
             git merge --abort || true
-            {
-              echo "conflict=true"
-              echo "upstream_sha=$upstream_sha"
-              echo "base_sha=$base_sha"
-            } >> "$GITHUB_OUTPUT"
+            echo "conflict=true" >> "$GITHUB_OUTPUT"
+            cat "$report" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 
-          if git diff --quiet origin/main...HEAD; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            exit 0
+          if ! git push --force origin "$branch"; then
+            if git diff --name-only "$base_sha" HEAD | grep -q '^\.github/workflows/'; then
+              echo "::error::Push refused: this upstream update changes .github/workflows, which GITHUB_TOKEN may not push. Merge this upstream update manually."
+            fi
+            exit 1
           fi
-
-          git push --force-with-lease origin "$branch"
           {
             echo "changed=true"
             echo "branch=$branch"
-            echo "upstream_sha=$upstream_sha"
+            echo "sha=$(git rev-parse HEAD)"
           } >> "$GITHUB_OUTPUT"
+          cat "$report" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Open draft pull request for clean upstream merge
-        if: steps.merge.outputs.changed == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BRANCH: ${{ steps.merge.outputs.branch }}
-          UPSTREAM_SHA: ${{ steps.merge.outputs.upstream_sha }}
-        run: |
-          existing="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
-          if [ -z "$existing" ]; then
-            gh pr create \
-              --draft \
-              --base main \
-              --head "$BRANCH" \
-              --title "chore: sync jd1378/otphelper upstream" \
-              --body "Automated clean merge from \`jd1378/otphelper:main\` at \`$UPSTREAM_SHA\`. Pull-request workflows validate the branch automatically. Before merging, review persistence, Android 15/16 notification handling, Shizuku integration, phrase backups, backup privacy XML, exact APK permissions, permanent signing, release boundaries, diagnostics, and translations against \`docs/CURRENT_HANDOFF.md\` and \`docs/FORK_MAINTENANCE.md\`."
-          fi
-
-      - name: Upload merge-conflict report
-        if: steps.merge.outputs.conflict == 'true'
+      - name: Keep sync report
+        if: always() && hashFiles('upstream-sync-report.md') != ''
         uses: actions/upload-artifact@v7
         with:
-          name: upstream-sync-conflict
-          path: upstream-sync-conflict.md
-          if-no-files-found: error
+          name: upstream-sync-report
+          path: upstream-sync-report.md
           retention-days: 90
 
-      - name: Fail visibly on merge conflict
-        if: steps.merge.outputs.conflict == 'true'
-        env:
-          BASE_SHA: ${{ steps.merge.outputs.base_sha }}
-          UPSTREAM_SHA: ${{ steps.merge.outputs.upstream_sha }}
-        run: |
-          cat upstream-sync-conflict.md >> "$GITHUB_STEP_SUMMARY"
-          echo "::error title=Upstream sync conflict::Manual merge required: $BASE_SHA -> $UPSTREAM_SHA. Download the upstream-sync-conflict artifact."
-          exit 1
+  # The same checks a pull request gets. `contents: write` is required only because ci.yml
+  # contains the (skipped here) release job; nested jobs cannot exceed the caller's permissions.
+  android-ci:
+    needs: merge
+    if: needs.merge.outputs.changed == 'true'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.merge.outputs.sha }}
+    secrets: inherit
 
-      - name: Report no upstream change
-        if: steps.merge.outputs.changed == 'false' && steps.merge.outputs.conflict != 'true'
-        run: echo "Upstream main is already contained in fork main." >> "$GITHUB_STEP_SUMMARY"
+  privacy-contracts:
+    needs: merge
+    if: needs.merge.outputs.changed == 'true'
+    uses: ./.github/workflows/privacy-contracts.yml
+    with:
+      ref: ${{ needs.merge.outputs.sha }}
+
+  full-build:
+    needs: merge
+    if: needs.merge.outputs.changed == 'true'
+    uses: ./.github/workflows/tests.yml
+    with:
+      ref: ${{ needs.merge.outputs.sha }}
+
+  promote:
+    needs: [merge, android-ci, privacy-contracts, full-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Check out fork
+        uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Fast-forward main to the validated merge
+        env:
+          SHA: ${{ needs.merge.outputs.sha }}
+          BRANCH: ${{ needs.merge.outputs.branch }}
+        run: |
+          set -euo pipefail
+          git fetch origin "$BRANCH"
+          # Plain push without --force: if main moved during validation the push is rejected and
+          # the next scheduled run validates a fresh merge.
+          git push origin "$SHA:refs/heads/main"
+          git push origin --delete "$BRANCH" || true
+          echo "main fast-forwarded to \`$SHA\`." >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    needs: [merge, promote]
+    permissions:
+      contents: write
+    uses: ./.github/workflows/build_and_deploy.yml
+    with:
+      ref: ${{ needs.merge.outputs.sha }}
+      publish_prerelease: true
+    secrets: inherit
+
+  # One open issue collects every sync that needs a human: merge conflicts and failed checks.
+  report-problem:
+    needs: [merge, android-ci, privacy-contracts, full-build, promote, publish]
+    if: >-
+      always() &&
+      (needs.merge.outputs.conflict == 'true' || contains(needs.*.result, 'failure'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Download sync report
+        uses: actions/download-artifact@v7
+        continue-on-error: true
+        with:
+          name: upstream-sync-report
+      - name: Open or update the upstream-sync issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          CONFLICT: ${{ needs.merge.outputs.conflict }}
+          RESULTS: >-
+            merge=${{ needs.merge.result }}
+            android-ci=${{ needs.android-ci.result }}
+            privacy-contracts=${{ needs.privacy-contracts.result }}
+            full-build=${{ needs.full-build.result }}
+            promote=${{ needs.promote.result }}
+            publish=${{ needs.publish.result }}
+        run: |
+          set -euo pipefail
+          body="$RUNNER_TEMP/issue.md"
+          {
+            if [[ "$CONFLICT" == "true" ]]; then
+              echo "Upstream could not be merged automatically (merge conflict)."
+            else
+              echo "Upstream merged cleanly, but a later stage failed. main was not changed unless promote succeeded."
+            fi
+            echo
+            echo "- run: $RUN_URL"
+            echo "- job results: \`$RESULTS\`"
+            echo
+            if [[ -f upstream-sync-report.md ]]; then cat upstream-sync-report.md; fi
+          } > "$body"
+          title="Upstream sync needs attention"
+          number="$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')"
+          if [[ -n "$number" ]]; then
+            gh issue comment "$number" --body-file "$body"
+          else
+            gh issue create --title "$title" --body-file "$body"
+          fi
+      - name: Fail visibly
+        env:
+          CONFLICT: ${{ needs.merge.outputs.conflict }}
+        run: |
+          if [[ "$CONFLICT" == "true" ]]; then
+            echo "::error title=Upstream sync conflict::Manual merge required. See the upstream-sync-report artifact and the issue."
+          else
+            echo "::error title=Upstream sync failed::A validation, promotion or publication job failed. See the issue."
+          fi
+          exit 1

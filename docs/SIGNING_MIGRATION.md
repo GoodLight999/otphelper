@@ -79,7 +79,7 @@ pwsh ./tools/configure-otphelper-signing-secrets.ps1 `
   -ConfirmConfigure
 ```
 
-Before writing any Secret, the helper exports the JKS certificate and requires it to match the repository pin. A mismatch aborts before any Secret write or CI dispatch. On success it writes exactly the four private signing Secrets, then dispatches ordinary Android CI on `agent/magicos-resilience-and-backup`; it does not publish a release.
+Before writing any Secret, the helper exports the JKS certificate and requires it to match the repository pin. A mismatch aborts before any Secret write or CI dispatch. On success it writes exactly the four private signing Secrets, then dispatches ordinary Android CI on `main`; it does not publish a release.
 
 Before touching the phone, require the dispatched run to prove all of the following:
 

@@ -3,14 +3,14 @@
 This repository is a maintained fork of [`jd1378/otphelper`](https://github.com/jd1378/otphelper). It preserves the original offline OTP/SMS functionality while adding a dedicated resilience layer for HONOR MagicOS, Android 15/16 notification restrictions, safer candidate-ranked OTP extraction, complete phrase-list backup, and reproducible diagnostics.
 
 > [!IMPORTANT]
-> No current APK from this fork is offered as a stable download yet. The earlier physical-test APK was signed by an ephemeral CI debug key whose private key no longer exists. The fork now has one permanent signing identity, but CI refuses distributable APK upload until that **existing** signer is installed in repository Actions Secrets and verified. Do not treat an old Actions artifact as an update channel, and do not generate a replacement permanent key merely to unblock CI.
+> Installable APKs are published only as GitHub **prereleases** of this repository, and only after every automated check has passed and every APK has been verified against the repository-pinned permanent certificate. Publication stays blocked while the **existing** permanent signer is missing from the repository Actions Secrets; never generate a replacement key to unblock it. The earlier physical-test APK used an unrecoverable ephemeral key and needs the one-time migration in [`docs/SIGNING_MIGRATION.md`](docs/SIGNING_MIGRATION.md).
 
 ## Fork status
 
-- implementation branch: `agent/magicos-resilience-and-backup`
-- integration PR: [#1 — harden MagicOS persistence and Android 15/16 OTP reading](https://github.com/GoodLight999/otphelper/pull/1)
-- PR remains Draft until permanent signing migration and the HONOR physical matrix are complete
-- upstream sync runs weekly and opens a Draft PR for clean upstream merges
+- default branch `main` carries the fork (former Draft PR #1 was merged into it)
+- [`upstream-sync.yml`](.github/workflows/upstream-sync.yml) runs daily: it merges `jd1378/otphelper:main`, runs Android CI (unit tests incl. the fork detection corpus, lint, APK contracts, API 35/36 emulators), privacy contracts and the upstream full build against the merge, fast-forwards `main` only when all pass, and publishes a fixed-signed prerelease; conflicts or failures open/update the issue "Upstream sync needs attention"
+- every push to `main` that passes Android CI is published the same way
+- HONOR physical checks ([`docs/HONOR_PHYSICAL_TEST_PLAN.md`](docs/HONOR_PHYSICAL_TEST_PLAN.md)) are not automated
 
 Start with the canonical current-state handoff:
 
@@ -71,7 +71,7 @@ The sensitive/detection, ignored/exclusion, and cleanup/removal phrase screens s
 - atomic complete restore;
 - type, schema, version, size, and regular-expression validation.
 
-Persisted default phrases are version-migrated conservatively: untouched historical defaults may upgrade, while edited/imported/reordered/empty/custom lists are preserved.
+Persisted default phrases are version-migrated conservatively: untouched historical defaults may upgrade, while edited/imported/reordered/empty/custom lists are preserved. The only exception is a phrase that did not exist in any earlier default (for example the Rakuten Card rule and the email cleanup rule): it is inserted once into customized lists that are still based on a default profile, and stays removed if the user deletes it afterwards.
 
 ### Diagnostics and validation
 

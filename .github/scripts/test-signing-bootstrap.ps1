@@ -226,7 +226,7 @@ try {
         -PasswordEnvironmentVariable OTPHELPER_TEST_SIGNING_PASSWORD `
         -Repository GoodLight999/otphelper `
         -VerificationWorkflow ci.yml `
-        -VerificationRef agent/magicos-resilience-and-backup `
+        -VerificationRef main `
         -TriggerVerificationWorkflow `
         -ConfirmConfigure
 }
@@ -270,7 +270,7 @@ $expectedWorkflowArgs = @(
     '--repo',
     'GoodLight999/otphelper',
     '--ref',
-    'agent/magicos-resilience-and-backup'
+    'main'
 )
 $actualWorkflowArgs = [System.IO.File]::ReadAllLines($workflowArgsPath)
 if (($actualWorkflowArgs -join "`n") -cne ($expectedWorkflowArgs -join "`n")) {

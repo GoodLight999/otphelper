@@ -6,14 +6,36 @@ Read this file before changing signing, upstream-sync, OTP extraction, MagicOS p
 ## Repository state
 
 - Repository: `GoodLight999/otphelper`
-- Working branch: `agent/magicos-resilience-and-backup`
-- Integration: Draft PR #1
+- Default and working branch: `main` (the former `agent/magicos-resilience-and-backup` Draft PR #1 was merged on 2026-12-05; open new work as PRs against `main`)
 - Upstream: `jd1378/otphelper`
 - Upstream release integrated: `v1.20.7` / versionCode `55`
-- Reviewed upstream `main` through `a40b8af8adf6cef7d5c53a3279d9e23757f5083e`: ignored-notification/SMS action gating, ignore-list matching, email cleanup/performance, multilingual fixes and upstream regression corpus. Existing fork recovery and signing contracts are retained. CI on the new head is required.
+- Reviewed upstream `main` through `a40b8af8adf6cef7d5c53a3279d9e23757f5083e` (= `v1.20.7`).
+- Reviewed open upstream PRs on 2026-12-05 (see "Upstream PR review" below).
 - Fork version suffixes remain `-magic` and `-magic-play`.
 
-Always refresh upstream release and `main` before assuming these two upstream markers are still current.
+Always refresh upstream release, `main` and open PRs before assuming these markers are still current.
+
+## Upstream PR review (2026-12-05)
+
+Open upstream PRs are not merged upstream, so the daily sync never brings them in. Review them by hand (`git fetch upstream refs/pull/<n>/head`).
+
+| PR | Decision |
+|---|---|
+| #242 4-char alphanumeric OTP followed by prose (ING `GW7C`) | cherry-picked with its YAML regressions |
+| #243 null default SMS package / AppInfo NPE | adopted (SMS work uses `android.telephony.sms` fallback; `getAppInfo` returns early) |
+| #244 SMS duplicate suppression | adopted, but with the fork signature `sms:<origin>|<code>`; the fork's `RecentDetectedCodesHolder` keeps only the first two `|` fields, so the PR's `sms|origin|code|text` would have merged every SMS from one sender |
+| #245 ignored-rule cache + 300 ms extractor fallback | not adopted: the fallback replaces the user's phrase lists with defaults, and the fork already bounds settings/ignore lookups |
+| #246 full settings + ignored-rules backup | not adopted yet: overlaps the fork's versioned phrase backup; candidate feature (ignored rules are not covered by Android backup) |
+| #240 ignored notifications before auto actions | superseded by upstream `725d566` |
+| #235, #237 | documentation only |
+
+## Continuous upstream sync and release pipeline
+
+- `upstream-sync.yml` (daily 03:23 JST + manual): merges upstream `main` into `bot/upstream-sync-<sha>`, then **calls** `ci.yml`, `privacy-contracts.yml` and `tests.yml` on that commit (GITHUB_TOKEN pushes/PRs never trigger other workflows, so the calls are explicit), fast-forwards `main` only if all pass, then calls `build_and_deploy.yml` to publish a fixed-signed prerelease `v<versionName>-magic-<sha7>`.
+- Conflicts, failed checks, a non-fast-forward `main`, or missing signing Secrets open/update one issue titled "Upstream sync needs attention" with the run link and the incoming commit/file report (also kept as the `upstream-sync-report` artifact).
+- GITHUB_TOKEN cannot push commits that change `.github/workflows`; such upstream updates fail with an explicit message and must be merged by hand.
+- `ci.yml` on a push to `main` (or a manual run with `publish: true`) publishes the same kind of prerelease after all CI jobs pass.
+- Upstream keeps versionCode; installing a newer fork build with the same versionCode over an existing permanent-signed install is an ordinary in-place update.
 
 ## Permanent Android signing identity — DO NOT ROTATE
 
@@ -69,7 +91,7 @@ pwsh ./tools/configure-otphelper-signing-secrets.ps1 `
   -ConfirmConfigure
 ```
 
-The default verification dispatch is `ci.yml` on `agent/magicos-resilience-and-backup`. Override with `-VerificationWorkflow` / `-VerificationRef` if those names change. A mismatched JKS must be rejected before any Secret write **or workflow dispatch**; this rejection and the exact four-Secret plus CI-trigger success path are covered by the signing contract test.
+The default verification dispatch is `ci.yml` on `main`. Override with `-VerificationWorkflow` / `-VerificationRef` if those names change. A mismatched JKS must be rejected before any Secret write **or workflow dispatch**; this rejection and the exact four-Secret plus CI-trigger success path are covered by the signing contract test.
 
 After configuration, require the dispatched Android CI run to show `Verify fixed signing keystore`, `Verify fixed signing certificate`, and fixed-signed APK artifact upload executing successfully rather than skipping.
 
@@ -128,15 +150,17 @@ The precision-first phrase profile retained in the operator's File Library was r
 
 Runtime listeners construct `CodeExtractor` from the phrase lists persisted in `UserSettings`, so changing `CodeExtractorDefaults` alone is insufficient for existing installations.
 
-The fork versions persisted defaults with protobuf field `phrase_defaults_version` and `PhraseDefaultsMigrator.CURRENT_VERSION` (now 2). Version 2 adds the exact Rakuten Card transaction phrase and upstream email cleanup; historical upstream 1.20.7 and fork v1 snapshots are retained for conservative upgrades.
+The fork versions persisted defaults with protobuf field `phrase_defaults_version` and `PhraseDefaultsMigrator.CURRENT_VERSION` (now 3). Version 2 added the exact Rakuten Card transaction phrase and upstream email cleanup; historical upstream 1.20.7 and fork v1 snapshots are retained for conservative upgrades.
 
 Migration policy is deliberately conservative:
 
-- a sensitive/ignored/cleanup list is upgraded only when it is byte-for-byte equal to a known historical default snapshot;
-- any edit, deletion, import, reordering, empty list, or custom-only list is treated as intentional user configuration and preserved;
+- a sensitive/ignored/cleanup list is replaced only when it is byte-for-byte equal to a known historical default snapshot;
+- any edit, deletion, import, reordering, empty list, or custom-only list is otherwise preserved;
+- version 3 exception: phrases first shipped in version 2 (`RAKUTEN_CARD_PHRASE`, `EMAIL_CLEANUP_PHRASE`) are inserted at the front of customized lists that still share at least one entry with a historical default snapshot. They never existed in an earlier default, so their absence cannot be a deliberate removal. Empty and custom-only lists are untouched; a later deletion is respected because the stored version is then current;
+- when you change `CodeExtractorDefaults` persisted lists again: snapshot the current lists as new `legacy*` constants, bump `CURRENT_VERSION`, and add the newly introduced phrases to the same "introduced in version N" mechanism;
 - each list is evaluated independently;
 - fresh legacy-data migration seeds current defaults and writes the current phrase-default version in the same settings write;
-- existing installations enqueue an idempotent `MigratePhraseDefaultsWorker` once when their defaults version is stale;
+- existing installations enqueue an idempotent `MigratePhraseDefaultsWorker` once (on app launch) when their defaults version is stale;
 - reset-to-default continues to use the current `CodeExtractorDefaults` profile.
 
 This allows untouched users to receive stronger defaults automatically without silently restoring phrases that a user deliberately removed.
@@ -155,13 +179,14 @@ Current tests cover, among other cases:
 - `versionCode`, `barcode`, and `unicode` do not trigger generic `code` matching;
 - Chinese no-space OTP text and Turkish `Şifreniz` work;
 - historical untouched default lists upgrade, while edited/empty/custom lists remain unchanged;
-- the existing upstream YAML regression suite remains authoritative.
+- the existing upstream YAML regression suite remains authoritative;
+- `app/src/test/resources/fork_detection_corpus.tsv` (run by `ForkDetectionCorpusTest`) holds the Japanese/English corpus: Rakuten Card, Japanese banks/carriers/3-D Secure, English providers, imperative `Use 123456 to verify`, grouped `482 913`, and negatives for order/tracking/reservation/coupon/product/amount/phone/member/locker numbers. Append every newly observed case there with synthetic digits.
 
 ## CI status and expectations
 
-Do not encode a supposed “latest passing SHA” in this handoff. Draft PR #1 and current-head GitHub Actions are the source of truth because every follow-up commit invalidates a previous green run.
+Do not encode a supposed “latest passing SHA” in this handoff. Current-head GitHub Actions on `main` and open PRs are the source of truth because every follow-up commit invalidates a previous green run.
 
-For a normal current-head validation require all of these to pass:
+For a normal current-head validation (pull requests against `main`, or the upstream sync run) require all of these to pass:
 
 - `Test`;
 - `Privacy contracts`;
@@ -188,8 +213,8 @@ After the permanent-signed installation is established, every later build using 
 1. Read this file.
 2. Read `docs/OTP_DETECTION_REGRESSIONS.md` before changing OTP extraction or notification parsing.
 3. Read the newest `docs/NEXT_THREAD_*.md` if present.
-4. Inspect Draft PR #1 and current workflow results.
-5. Fetch upstream `jd1378/otphelper` current release and `main` before syncing; preserve explicit fork divergences.
+4. Inspect `main`, open PRs/issues (especially "Upstream sync needs attention") and current workflow results.
+5. Fetch upstream `jd1378/otphelper` current release, `main` and open PRs; preserve explicit fork divergences.
 6. Never rotate the signing key.
 7. Do not request or expose private vault contents unless private-key recovery is actually needed.
 8. If private recovery is needed, first look for `otphelper-signing-vault-PRIVATE.txt` in the user's private project/File Library; if unavailable, use another operator backup rather than creating a new signer.
