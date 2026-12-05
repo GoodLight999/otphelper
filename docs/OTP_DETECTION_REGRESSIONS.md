@@ -43,3 +43,7 @@ Required invariants:
 7. Standard NotificationListener and Accessibility ingestion must share the same structured body representation whenever the underlying `Notification` object is available.
 
 Instrumentation coverage constructs a MessagingStyle notification with numeric conversation metadata, an older OTP message, and a newer OTP message, then removes the usual flattened body extras. The structured body fallback must exclude the numeric conversation title and the older OTP while preserving and selecting the newest OTP.
+
+## Rakuten Card transaction authentication
+
+Match only the issuer-labelled transaction format with JPY amount, explicit `入力内容は`, and exactly eight digits followed by a sentence terminator. Do not add bare `入力内容` as a generic detection phrase. Preserve the user-editable phrase-list opt-out. Test with synthetic numbers only; the amount and telephone number must never be selected. Unrelated input values, other issuers, and wrong-length numbers must not trigger this rule.

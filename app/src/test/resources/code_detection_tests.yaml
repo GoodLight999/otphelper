@@ -68,6 +68,17 @@
     زمان اعتبار  12:00:00
     تاريخ 1400/01/01-10:00
 
+- name: melliWithdrawalConfirmationCode
+  shouldIgnore: false
+  expectedCode: "12345"
+  message: |-
+    بانک ملي(هشدار)
+    شناسه تاييد برداشت از حساب شما: 12345
+    مبلغ:123,121,234 ریال
+    به نام: اسم و فامیل شخص
+    به حساب: 5553113541584
+    54321
+
 # ── Ignore-only tests ──────────────────────────────────────────────────────────
 
 - name: digikalaIgnore1
@@ -86,6 +97,36 @@
   shouldIgnore: true
   skipCodeCheck: true
   expectedCode: ~
+
+- name: takhfifIgnore
+  message: 'کد تخفیف شما: 123456'
+  shouldIgnore: true
+  skipCodeCheck: true
+  expectedCode: ~
+
+- name: takhfifBrokenPluralIgnore
+  message: 'تخفیفات ویژه پاییزی! کد شما: 123456'
+  shouldIgnore: true
+  skipCodeCheck: true
+  expectedCode: ~
+
+- name: takhfifHaPluralIgnore
+  message: 'تخفیفها تا ۵۰ درصد، کد: 123456'
+  shouldIgnore: true
+  skipCodeCheck: true
+  expectedCode: ~
+
+# zwnj already satisfies the word boundary, this locks that in
+- name: takhfifZwnjPluralIgnore
+  message: 'تخفیف‌های ویژه، کد: 123456'
+  shouldIgnore: true
+  skipCodeCheck: true
+  expectedCode: ~
+
+- name: officeIsNotOffIgnore
+  message: Your office code is 123456
+  shouldIgnore: false
+  expectedCode: "123456"
 
 - name: pasargadShouldIgnore1
   shouldIgnore: true
@@ -244,6 +285,22 @@
 
 - name: mTanNotWorkingIssue65
   message: 'mTan-Code: 123456'
+  shouldIgnore: false
+  expectedCode: "123456"
+
+# email apps like Gmail put the account address in the notification sub text,
+# digits at the end of it must not be detected as the code (issue #156)
+- name: accountEmailWithDigitsIssue156
+  shouldIgnore: false
+  expectedCode: "123456"
+  message: |-
+    Your verification code
+    someone42@example.com
+    Your verification code
+    Use 123456 to verify your account.
+
+- name: dottedEmailWithDigitsIssue156
+  message: Your verification code for first.last1234@example.com is 123456
   shouldIgnore: false
   expectedCode: "123456"
 
@@ -424,6 +481,11 @@
   shouldIgnore: false
   expectedCode: "123456"
 
+- name: russianPasswordWarningWithoutCode
+  message: Никому не сообщайте свой пароль.
+  shouldIgnore: false
+  expectedCode: ~
+
 # ── Hebrew ─────────────────────────────────────────────────────────────────────
 
 - name: hebrewCode1
@@ -448,6 +510,11 @@
 
 - name: shouldNotExtractHebrewNonCode
   message: בנקודת 123456
+  shouldIgnore: false
+  expectedCode: ~
+
+- name: hebrewCodeAsWordPrefixNotDetected
+  message: קודם כל תודה, מספר ההזמנה שלך 123456
   shouldIgnore: false
   expectedCode: ~
 
@@ -482,6 +549,11 @@
   shouldIgnore: false
   expectedCode: "123456"
 
+- name: earsivCode
+  message: 'EARSIV FATURA(INTERAKTIF) ONAYI ICIN SMS SIFRENIZ: A7B29C B003'
+  shouldIgnore: false
+  expectedCode: "A7B29C"
+  
 # ── Korean ─────────────────────────────────────────────────────────────────────
 
 - name: koreanCode

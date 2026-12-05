@@ -17,9 +17,12 @@ import io.github.jd1378.otphelper.di.AutoUpdatingListenerUtils
 import io.github.jd1378.otphelper.di.DETECTION_LOCK
 import io.github.jd1378.otphelper.di.RecentDetectedMessage
 import io.github.jd1378.otphelper.di.RecentDetectedMessageHolder
+import io.github.jd1378.otphelper.repository.IgnoredNotifsRepository
 import io.github.jd1378.otphelper.utils.AppLogger
 import io.github.jd1378.otphelper.worker.CodeDetectedWorker
 import javax.inject.Inject
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 
 @AndroidEntryPoint
 class SmsListener : BroadcastReceiver() {
@@ -29,6 +32,8 @@ class SmsListener : BroadcastReceiver() {
 
   @Inject
   lateinit var recentDetectedMessageHolder: RecentDetectedMessageHolder
+
+  @Inject lateinit var ignoredNotifsRepository: IgnoredNotifsRepository
 
   companion object {
     val TAG = "SmsListener"
@@ -85,11 +90,12 @@ class SmsListener : BroadcastReceiver() {
 
   override fun onReceive(context: Context, intent: Intent?) {
     AppLogger.i(TAG, "onReceive: action=${intent?.action}")
-    autoUpdatingListenerUtils.awaitCodeExtractor()
-    if (autoUpdatingListenerUtils.modeOfOperation != ModeOfOperation.SMS) {
+    if (!autoUpdatingListenerUtils.awaitCodeExtractor()) return
+    val listenerSettings = autoUpdatingListenerUtils.current()
+    if (listenerSettings.modeOfOperation != ModeOfOperation.SMS) {
       AppLogger.d(
           TAG,
-          "ignoring: mode is ${autoUpdatingListenerUtils.modeOfOperation}, not SMS",
+          "ignoring: mode is ${listenerSettings.modeOfOperation}, not SMS",
       )
       return
     }
@@ -114,8 +120,7 @@ class SmsListener : BroadcastReceiver() {
       AppLogger.d(TAG, "received SMS from ${originToBodyMap.size} origin(s)")
 
       for ((displayOrigin, messageBody) in originToBodyMap) {
-        autoUpdatingListenerUtils.awaitCodeExtractor()
-        val codeExtractor = autoUpdatingListenerUtils.codeExtractor!!
+        val codeExtractor = listenerSettings.codeExtractor ?: return
         if (codeExtractor.shouldIgnore(messageBody)) {
           AppLogger.d(TAG, "message ignored by ignore phrases")
           continue
@@ -123,10 +128,23 @@ class SmsListener : BroadcastReceiver() {
         val text = codeExtractor.cleanup(messageBody)
 
         if (text.isNotEmpty()) {
-          val code = codeExtractor.getCode(text, false) // to not do it more than once
+          val code = codeExtractor.getCode(messageBody)
           if (code.isNullOrEmpty()) {
             AppLogger.d(TAG, "no code found in message")
           } else {
+            val ignored =
+                try {
+                  runBlocking {
+                    withTimeoutOrNull(1_000) {
+                      ignoredNotifsRepository.isIgnored("", null, null, smsOrigin = displayOrigin)
+                    } ?: true
+                  }
+                } catch (error: Exception) {
+                  AppLogger.e(TAG, "SMS ignore lookup failed; skipping detection", error)
+                  true
+                }
+            // Do not register ignored senders in the recent-message holder used for auto-actions.
+            if (ignored) continue
             AppLogger.i(TAG, "code detected in SMS, enqueueing CodeDetectedWorker")
             val data: Data
             try {

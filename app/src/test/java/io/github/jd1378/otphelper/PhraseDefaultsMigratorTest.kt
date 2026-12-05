@@ -77,6 +77,22 @@ class PhraseDefaultsMigratorTest {
   }
 
   @Test
+  fun untouchedForkV1DefaultsUpgradeWithoutChangingCustomIgnoredList() {
+    val before =
+        UserSettings.newBuilder()
+            .setPhraseDefaultsVersion(1)
+            .addAllSensitivePhrases(PhraseDefaultsMigrator.legacySensitiveForkV1)
+            .addAllCleanupPhrases(PhraseDefaultsMigrator.legacyCleanup)
+            .addIgnoredPhrases("custom")
+            .build()
+    val after = PhraseDefaultsMigrator.migrate(before)
+    assertEquals(CodeExtractorDefaults.sensitivePhrases, after.sensitivePhrasesList)
+    assertEquals(CodeExtractorDefaults.cleanupPhrases, after.cleanupPhrasesList)
+    assertEquals(listOf("custom"), after.ignoredPhrasesList)
+    assertEquals(PhraseDefaultsMigrator.CURRENT_VERSION, after.phraseDefaultsVersion)
+  }
+
+  @Test
   fun currentVersionMigrationIsIdempotentAndReturnsSameInstance() {
     val before =
         UserSettings.newBuilder()

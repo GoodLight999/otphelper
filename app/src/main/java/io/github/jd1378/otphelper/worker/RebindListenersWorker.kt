@@ -34,7 +34,9 @@ constructor(
     val userSettings = userSettingsRepository.fetchSettings()
     AppLogger.i(
         TAG,
-        "doWork: setupFinished=${userSettings.isSetupFinished}, mode=${userSettings.modeOfOperation}",
+        "doWork: setupFinished=${userSettings.isSetupFinished}, mode=${userSettings.modeOfOperation}, " +
+            "hasSmsPermission=${hasSmsPermission(applicationContext)}, " +
+            "notifListenerEnabled=${isNotificationListenerServiceEnabled(applicationContext)}",
     )
     if (!userSettings.isSetupFinished) return Result.success()
 

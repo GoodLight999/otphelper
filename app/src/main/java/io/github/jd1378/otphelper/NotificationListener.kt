@@ -22,11 +22,14 @@ import io.github.jd1378.otphelper.di.DETECTION_LOCK
 import io.github.jd1378.otphelper.di.DETECTION_TIMEOUT_MS
 import io.github.jd1378.otphelper.di.RecentDetectedCodesHolder
 import io.github.jd1378.otphelper.di.RecentDetectedMessageHolder
+import io.github.jd1378.otphelper.repository.IgnoredNotifsRepository
 import io.github.jd1378.otphelper.utils.AppLogger
 import io.github.jd1378.otphelper.utils.MonitoringHealthStore
 import io.github.jd1378.otphelper.utils.NotificationCodeSelector
 import io.github.jd1378.otphelper.worker.CodeDetectedWorker
 import javax.inject.Inject
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 
 @AndroidEntryPoint
 class NotificationListener : NotificationListenerService() {
@@ -34,6 +37,7 @@ class NotificationListener : NotificationListenerService() {
   @Inject lateinit var autoUpdatingListenerUtils: AutoUpdatingListenerUtils
   @Inject lateinit var recentDetectedMessageHolder: RecentDetectedMessageHolder
   @Inject lateinit var recentDetectedCodesHolder: RecentDetectedCodesHolder
+  @Inject lateinit var ignoredNotifsRepository: IgnoredNotifsRepository
 
   companion object {
     const val TAG = "NotificationListener"
@@ -252,6 +256,26 @@ class NotificationListener : NotificationListenerService() {
     }
 
     if (!codeDetected) return
+    if (!listenerSettings.isAutoDismissEnabled && !listenerSettings.isAutoMarkAsReadEnabled) return
+    // Upstream v1.20.7: the worker's ignore gate cannot protect actions executed here.
+    // A failed or timed-out lookup must not cause a notification to be dismissed or marked read.
+    val ignored =
+        try {
+          runBlocking {
+            withTimeoutOrNull(1_000) {
+              ignoredNotifsRepository.isIgnored(
+                  packageName = sbn.packageName,
+                  notificationId = sbn.id.toString(),
+                  notificationTag = sbn.tag,
+                  smsOrigin = null,
+              )
+            } ?: true
+          }
+        } catch (error: Exception) {
+          AppLogger.e(TAG, "Ignore lookup failed; skipping notification actions", error)
+          true
+        }
+    if (ignored) return
     AppLogger.i(
         TAG,
         "post-detection actions: autoMarkAsRead=${listenerSettings.isAutoMarkAsReadEnabled}, " +

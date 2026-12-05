@@ -38,16 +38,12 @@ object NotificationCodeSelector {
 
     for (line in lines) {
       if (extractor.shouldIgnore(line)) continue
-      val cleanedLine = extractor.cleanup(line)
-      if (cleanedLine.isBlank()) continue
-      extractor.getCode(cleanedLine, false)?.takeIf { it.isNotBlank() }?.let { return it }
+      extractor.getCode(line)?.takeIf { it.isNotBlank() }?.let { return it }
     }
 
     // Preserve providers that split the code and phrase across body lines, but never restore title
     // or sender metadata to this fallback when the caller can distinguish notification fields.
     if (crossLineText.isBlank() || extractor.shouldIgnore(crossLineText)) return null
-    val cleanedCrossLineText = extractor.cleanup(crossLineText)
-    if (cleanedCrossLineText.isBlank()) return null
-    return extractor.getCode(cleanedCrossLineText, false)?.takeIf { it.isNotBlank() }
+    return extractor.getCode(crossLineText)?.takeIf { it.isNotBlank() }
   }
 }

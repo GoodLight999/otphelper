@@ -18,9 +18,15 @@ data class CodeExtractorResult(
 private const val WORD_START = "(?<![\\p{L}\\p{N}_])"
 private const val WORD_END = "(?![\\p{L}\\p{N}_])"
 
+private const val RAKUTEN_CARD_PREFIX =
+    """【楽天カード】[ \t　]*金額[ \t　]*[0-9,]+(?:\.[0-9]+)?[ \t　]*JPY[ \t　]*[、,][ \t　]*入力内容[ \t　]*は[ \t　]*"""
+internal const val RAKUTEN_CARD_PHRASE =
+    RAKUTEN_CARD_PREFIX + """(?=[0-9]{8}[ \t　]*[。．.])"""
+
 object CodeExtractorDefaults {
   val sensitivePhrases =
       persistentListOf(
+          RAKUTEN_CARD_PHRASE,
           // High-confidence English authentication contexts. These intentionally precede the
           // generic `code` fallback so candidate ranking gets the longest/strongest phrase.
           "${WORD_START}(?:one[-\\s]?time|single[-\\s]?use|temporary)\\s+(?:password|passcode|code|PIN)$WORD_END",
@@ -133,6 +139,8 @@ object CodeExtractorDefaults {
 
   val cleanupPhrases =
       persistentListOf(
+          // Strip complete email addresses before stripping domains (upstream v1.20.7).
+          "(?<![a-zA-Z0-9._%+-])[a-zA-Z0-9._%+-]+@[a-zA-Z0-9-]+(?:\\.[a-zA-Z0-9-]+)+", // simpleEmailRegex
           "[a-zA-Z0-9][a-zA-Z0-9-]{0,61}\\.[a-zA-Z]{2,}(?:[.a-zA-Z]{0,3}(?=\\s+)|)", // simpleDomainRegex
           "['\"]",
           "Endziffer-\\d+",
@@ -237,6 +245,16 @@ class CodeExtractor // this comment is to separate parts
       """^\s*(@[A-Za-z0-9.-]+)\s+#([A-Za-z0-9]{4,10})(?:\s+@[A-Za-z0-9.-]+)?\s*$"""
           .toRegex(setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
 
+  // Issuer-specific transaction format; the exact opt-in default phrase must be present.
+  private val rakutenCardMatcher =
+      "($RAKUTEN_CARD_PREFIX)([0-9]{8})(?=[ \\t　]*[。．.])".toRegex()
+
+  private fun findRakutenCardCandidate(source: String): Candidate? {
+    if (RAKUTEN_CARD_PHRASE !in sensitivePhrases) return null
+    val match = rakutenCardMatcher.find(source) ?: return null
+    return Candidate(match, 1, 2, match.groupValues[2], ORIGIN_BOUND_SCORE - 1)
+  }
+
   val generalCodeMatcher: Regex =
       """(${sensitivePhrases.joinToString("|")})(?:\s*(?!${
         skipPhrases.joinToString("|")
@@ -290,6 +308,7 @@ class CodeExtractor // this comment is to separate parts
     // Domain cleanup intentionally removes host names, so standards-based WebOTP extraction must
     // happen on the original text before the historical cleanup pass.
     findOriginBoundCandidate(str)?.let { return toEnglishNumbers(it.code) }
+    findRakutenCardCandidate(str)?.let { return it.code }
 
     val cleanStr =
         if (doCleanup) {
@@ -304,7 +323,9 @@ class CodeExtractor // this comment is to separate parts
 
   fun getCodeMatch(str: String?): CodeExtractorResult? {
     if (str.isNullOrEmpty() || sensitivePhrases.isEmpty()) return null
-    val candidate = findOriginBoundCandidate(str) ?: findHeuristicCandidate(str) ?: return null
+    val candidate =
+        findOriginBoundCandidate(str) ?: findRakutenCardCandidate(str) ?: findHeuristicCandidate(str)
+            ?: return null
     return CodeExtractorResult(candidate.match, candidate.phraseGroup, candidate.codeGroup)
   }
 

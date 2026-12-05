@@ -10,7 +10,7 @@ import io.github.jd1378.otphelper.UserSettings
  * deletion, reordering, import, or custom-only list is treated as intentional user configuration.
  */
 object PhraseDefaultsMigrator {
-  const val CURRENT_VERSION = 1
+  const val CURRENT_VERSION = 2
 
   internal val legacySensitiveV1205 =
       listOf(
@@ -148,12 +148,144 @@ object PhraseDefaultsMigrator {
           "share OTP",
       )
 
+  // Exact untouched fork v1 and upstream v1.20.7 defaults. Keep these snapshots immutable.
+  internal val legacySensitiveForkV1 =
+      listOf(
+          // High-confidence English authentication contexts. These intentionally precede the
+          // generic `code` fallback so candidate ranking gets the longest/strongest phrase.
+          "(?<![\\p{L}\\p{N}_])(?:one[-\\s]?time|single[-\\s]?use|temporary)\\s+(?:password|passcode|code|PIN)(?![\\p{L}\\p{N}_])",
+          "(?<![\\p{L}\\p{N}_])(?:verification|security|confirmation|authentication|authorization|login|sign[-\\s]?in|access)\\s+(?:code|passcode|PIN)(?![\\p{L}\\p{N}_])",
+          "(?<![\\p{L}\\p{N}_])(?:your|the)\\s+(?:verification\\s+)?(?:code|passcode|PIN)(?![\\p{L}\\p{N}_])",
+          "(?<![\\p{L}\\p{N}_])passcode(?![\\p{L}\\p{N}_])",
+          "(?<![\\p{L}\\p{N}_])MFA(?![\\p{L}\\p{N}_])",
+          "(?<![\\p{L}\\p{N}_])code(?![\\p{L}\\p{N}_])",
+          "One[-\\s]Time[-\\s]Password",
+          "کد",
+          "رمز",
+          "شناسه\\s+تا[یي][یي]د", // "confirmation id" in persian; upstream 1.20.6
+          "\\bOTP\\W",
+          "\\b2FA\\W",
+          "Einmalkennwort",
+          "Best[aä]tigungscode",
+          "contraseña",
+          "c[oó]digo",
+          "clave",
+          "\\bel siguiente PIN\\W", // spanish
+          "验证码",
+          "校验码",
+          "識別碼",
+          "認證",
+          "驗證",
+          "код",
+          "סיסמ",
+          "(?<![\\p{L}\\p{N}_])הקוד(?![\\p{L}\\p{N}_])",
+          "(?<![\\p{L}\\p{N}_])קוד(?![\\p{L}\\p{N}_])",
+          "\\bKodu\\W", // "code" in turkish
+          "\\bKodunuz\\W", // "your code" in turkish
+          "\\b[sş]ifre:\\W", // "password" in turkish
+          "(?<![\\p{L}\\p{N}_])[sş]ifreniz(?![\\p{L}\\p{N}_])", // "your password" in turkish; upstream main
+          "\\bKodi\\W",
+          "\\bKods\\W",
+          "\\b(?:m|sms)?TAN\\W",
+          "\\bcodice\\W", // "code" in italian
+          // High-confidence Japanese contexts from the precision-first profile. Whitespace covers
+          // both ASCII and full-width Japanese spaces.
+          "(?:あなた|お客様|ご本人)の[\\s　]*(?:認証[\\s　]*)?(?:コード|パスコード)",
+          "(?:あなた|お客様|ご本人)の[\\s　]*認証[\\s　]*番号",
+          "(?:ワンタイム|一時|使い捨て)[\\s　]*(?:認証[\\s　]*)?(?:コード|パスワード|パスコード|暗証番号|キー)",
+          "認証[\\s　]*(?:コード|番号|パスコード|キー)",
+          "確認[\\s　]*(?:コード|パスコード|キー)",
+          "(?:本人確認|追加認証|二段階認証|2段階認証|多要素認証|ログイン|サインイン|セキュリティ|アクセス|確認用|認証用)[\\s　]*(?:コード|番号|パスコード|キー)",
+          "(?:以下|下記|次|こちら)の[\\s　]*(?:認証[\\s　]*)?(?:コード|番号|パスコード)",
+          "(?:コード|番号)[\\s　]*を[\\s　]*(?:入力|ご入力|使用)(?:してください|下さい)?",
+          "(?:ワンタイム|認証|確認|ログイン)[\\s　]*PIN",
+          "\\bPIN\\b(?=[\\s　]*(?:は|:|：|=|is\\b))",
+          "認証(?:用)?コード",
+          "確認コード",
+          "検証コード",
+          "セキュリティコード",
+          "ログインコード",
+          "本人確認(?:用)?コード",
+          "ワンタイム(?:パス)?コード",
+          "コード", // generic Japanese fallback; guarded by local non-OTP context checks below
+          "パスワード", // generic Japanese fallback; preserves 3-D Secure style messages
+          "認証番号",
+          "ワンタイム",
+          "\\bvahvistuskoodi", // "confirmation code" in finnish
+          "\\bkertakäyttökoodisi\\W", // "your single-use code" in finnish
+          "\\bkod\\W", // PL
+          "\\bautoryzacji\\W", // PL
+          "Parol\\s+dlya\\s+podtverzhdeniya", // russian
+          "(?<![\\p{L}\\p{N}_])пароль(?![\\p{L}\\p{N}_])", // russian; Unicode-aware upstream boundary
+          "인증번호", // "authentication number" in korean
+      )
+
+  internal val legacySensitiveV1207 =
+      listOf(
+          "code",
+          "One[-\\s]Time[-\\s]Password",
+          "کد",
+          "رمز",
+          "شناسه\\s+تا[یي][یي]د", // "confirmation id" in persian
+          "\\bOTP\\W",
+          "\\b2FA\\W",
+          "Einmalkennwort",
+          "contraseña",
+          "c[oó]digo",
+          "clave",
+          "\\bel siguiente PIN\\W", // spanish
+          "验证码",
+          "校验码",
+          "識別碼",
+          "認證",
+          "驗證",
+          "код",
+          "סיסמ",
+          "(?<![\\p{L}\\p{N}_])הקוד(?![\\p{L}\\p{N}_])",
+          "(?<![\\p{L}\\p{N}_])קוד(?![\\p{L}\\p{N}_])",
+          "\\bKodu\\W", // "code" in turkish
+          "\\bKodunuz\\W", // "your code" in turkish
+          "\\b[sş]ifre:\\W", // "password" in turkish
+          "\\b[sş]ifreniz(?=\\W)", // "your password" in turkish
+          "\\bKodi\\W",
+          "\\bKods\\W",
+          "\\b(?:m|sms)?TAN\\W",
+          "\\bcodice\\W", // "code" in italian
+          "コード", // "code" in japanese
+          "パスワード", // "password" in japanese
+          "認証番号", // "authentication number" in japanese
+          "ワンタイム", // "one time" in japanese
+          "\\bvahvistuskoodi", // "confirmation code" in finnish
+          "\\bkertakäyttökoodisi\\W", // "your single-use code" in finnish
+          "\\bkod\\W", // PL
+          "\\bautoryzacji\\W", // PL
+          "Parol\\s+dlya\\s+podtverzhdeniya", // russian
+          "(?<![\\p{L}\\p{N}_])пароль(?![\\p{L}\\p{N}_])", // russian
+          "인증번호", // "authentication number" in korean
+      )
+
+  internal val legacyCleanupV1207 =
+      listOf(
+          // before simpleDomainRegex, otherwise it only removes part of an address like
+          // first.last1234@example.com and the leftover digits can be detected as the code.
+          // the lookbehind keeps matching linear: without it, a long run of letters with no
+          // "@" is rescanned from every position.
+          "(?<![a-zA-Z0-9._%+-])[a-zA-Z0-9._%+-]+@[a-zA-Z0-9-]+(?:\\.[a-zA-Z0-9-]+)+", // simpleEmailRegex
+          "[a-zA-Z0-9][a-zA-Z0-9-]{0,61}\\.[a-zA-Z]{2,}(?:[.a-zA-Z]{0,3}(?=\\s+)|)", // simpleDomainRegex
+          "['\"]",
+          "Endziffer-\\d+",
+          "Ending \\d+",
+          "<#>",
+          "share OTP",
+      )
+
   fun migrate(settings: UserSettings): UserSettings {
     if (settings.phraseDefaultsVersion >= CURRENT_VERSION) return settings
 
     val sensitive =
         when (settings.sensitivePhrasesList) {
-          legacySensitiveV1205, legacySensitiveV1206 -> CodeExtractorDefaults.sensitivePhrases
+          legacySensitiveV1205, legacySensitiveV1206, legacySensitiveForkV1, legacySensitiveV1207 ->
+              CodeExtractorDefaults.sensitivePhrases
           else -> settings.sensitivePhrasesList
         }
     val ignored =
@@ -162,7 +294,8 @@ object PhraseDefaultsMigrator {
           else -> settings.ignoredPhrasesList
         }
     val cleanup =
-        if (settings.cleanupPhrasesList == legacyCleanup) {
+        if (settings.cleanupPhrasesList == legacyCleanup ||
+            settings.cleanupPhrasesList == legacyCleanupV1207) {
           CodeExtractorDefaults.cleanupPhrases
         } else {
           settings.cleanupPhrasesList

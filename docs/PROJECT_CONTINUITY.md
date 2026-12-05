@@ -9,8 +9,8 @@ Read this file before changing signing, upstream-sync, OTP extraction, MagicOS p
 - Working branch: `agent/magicos-resilience-and-backup`
 - Integration: Draft PR #1
 - Upstream: `jd1378/otphelper`
-- Upstream release synced: `v1.20.6` / versionCode `54`
-- Upstream `main` language additions through commit `dc5c57cfc031a18d552752961d38c9957827c82a` were reviewed and selectively incorporated.
+- Upstream release integrated: `v1.20.7` / versionCode `55`
+- Reviewed upstream `main` through `a40b8af8adf6cef7d5c53a3279d9e23757f5083e`: ignored-notification/SMS action gating, ignore-list matching, email cleanup/performance, multilingual fixes and upstream regression corpus. Existing fork recovery and signing contracts are retained. CI on the new head is required.
 - Fork version suffixes remain `-magic` and `-magic-play`.
 
 Always refresh upstream release and `main` before assuming these two upstream markers are still current.
@@ -83,13 +83,16 @@ For guaranteed ChatGPT-side disaster recovery, the operator should add that priv
 
 Even if the private vault is temporarily unavailable, do not generate a replacement signer. Restore the existing JKS from another backup or leave distribution blocked.
 
-## Upstream 1.20.6 sync policy
+## Upstream 1.20.7 sync policy
 
 Do not blindly replace fork files with upstream files.
 
 Accepted upstream work includes:
 
-- version `1.20.6` / versionCode `54`;
+- version `1.20.7` / versionCode `55`;
+- full-address cleanup before domain cleanup, with linear start-boundary matching;
+- check every ignored entry; gate notification actions and SMS recent-message registration;
+- retain the complete upstream regression suite;
 - Unicode-aware phrase-boundary corrections;
 - Persian confirmation-ID phrase fix;
 - Turkish `şifreniz` detection from current upstream `main`;
@@ -125,7 +128,7 @@ The precision-first phrase profile retained in the operator's File Library was r
 
 Runtime listeners construct `CodeExtractor` from the phrase lists persisted in `UserSettings`, so changing `CodeExtractorDefaults` alone is insufficient for existing installations.
 
-The fork now versions persisted defaults with protobuf field `phrase_defaults_version` and `PhraseDefaultsMigrator.CURRENT_VERSION`.
+The fork versions persisted defaults with protobuf field `phrase_defaults_version` and `PhraseDefaultsMigrator.CURRENT_VERSION` (now 2). Version 2 adds the exact Rakuten Card transaction phrase and upstream email cleanup; historical upstream 1.20.7 and fork v1 snapshots are retained for conservative upgrades.
 
 Migration policy is deliberately conservative:
 
