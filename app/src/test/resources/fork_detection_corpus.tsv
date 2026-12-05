@@ -1,0 +1,81 @@
+# Japanese/English notification corpus maintained by the fork.
+# Format: expected<TAB>message. "-" means no code may be extracted. "\n" separates notification lines.
+# Every number is synthetic. Add each newly observed false positive/negative here (after redacting the
+# real code to a synthetic value with the same shape) before changing CodeExtractor heuristics.
+# Rakuten
+12345678	【楽天カード】金額522JPY、入力内容は12345678 。不審な場合はTEL:0570-00-0000 へご連絡下さい。
+12345678	【楽天カード】金額12,800JPY、入力内容は12345678。不審な場合はTEL:0570-00-0000 へご連絡下さい。
+12345678	楽天カード\n【楽天カード】金額522JPY、入力内容は12345678 。不審な場合はTEL:0570-00-0000 へご連絡下さい。
+-	【楽天カード】ご利用速報 金額522円 ご利用先:AMAZON
+# JP OTP typical
+482913	【Amazon】認証コード：482913。このコードを他人と共有しないでください。
+482913	482913は、Amazonのワンタイムパスワードです。誰とも共有しないでください。
+482913	LINE認証番号：482913\nこの番号を他人に教えないでください。
+482913	[メルカリ] 認証番号は482913です。
+482913	【PayPay】認証コードは482913です。他人に教えないでください。
+482913	ご本人確認のため、確認コード 482913 を入力してください。有効期限は10分です。
+482913	Yahoo! JAPAN 確認コード：482913（有効期限：5分）
+4829	【ゆうちょ】ワンタイムパスワード：4829
+482913	SMBC 認証番号 482913 お問い合わせ 0120-123-456
+482913	【三井住友カード】ワンタイムパスワード：482913 ご利用金額：12,345円 ご利用先：TEST SHOP
+482913	本人認証サービス(3Dセキュア)のワンタイムパスワードは482913です。ご利用金額 5,500円
+482913	ログイン用の認証コードです：482913\nご注文番号 250-1234567-1234567 とは別です
+482913	【NTTドコモ】セキュリティコード 482913\n本メッセージに心当たりがない場合は 0120-800-000 へ
+A3F9K2	ワンタイムパスワード：A3F9K2
+482913	お客様の認証コード:482913
+# EN OTP
+482913	Your Google verification code is 482913
+482913	G-482913 is your Google verification code.
+482913	482913 is your Instagram code. Don't share it.
+482913	Your Amazon OTP is 482913. Do not share it with anyone.
+482913	Use 482913 to verify your account. Order #112-3344556 has shipped.
+482913	Your login code: 482913. It expires in 10 minutes. Call 1-800-555-0199 if you didn't request this.
+482913	Microsoft account security code: 482913
+482913	Your PayPal code is 482913. Your code expires in 10 minutes. Don't share your code with anyone.
+482913	Your Uber code: 482913. Never share this code.
+482913	Apple ID Code: 482913 Don't share it with anyone.
+482913	Your verification code for user.name99@example.com is 482913
+482913	Chase: Your one-time code is 482913. Valid 10 minutes. We'll never call you to ask for this code.
+482913	Amazon: Your code is 482913. Don't share it. If you didn't request it, deny here: amazon.com/a/c/r/xyz
+482913	Your Discord security code is 482913
+# negatives
+-	ご注文番号 250-1234567 の商品を発送しました。お問い合わせ番号：1234-5678-9012
+-	【ヤマト運輸】お荷物お届けのお知らせ 伝票番号 4567-8901-2345
+-	予約番号：A1B2C3 ご来店日時 12/24 18:00
+-	クーポンコード SAVE2025 で20%OFF！
+-	商品コード 4901234567894 が再入荷しました
+-	お支払い金額 12,345円 請求番号 202512050001
+-	Your order #112-3344556 has shipped. Tracking number 1Z999AA10123456784.
+-	Use promo code SUMMER24 to get 10% off your next order
+-	Your reservation code is ABC123 for 2 guests on Dec 24
+-	Call us at 0120-123-456 for support.
+-	Your Amazon package will arrive today. Order code 1234567
+-	新規登録ありがとうございます。会員番号 12345678
+-	ポイントが500ポイント付与されました。残高 12,345ポイント
+-	電話番号 090-1234-5678 にお電話ください
+-	Your invoice INV-2025-0012 for $49.99 is ready
+-	Reply STOP to 12345 to unsubscribe
+-	Your package code is 3344. Pick up at locker 12.
+482913	Use 482913 to verify your account.
+482913	Enter 482913 to sign in to Example.
+482913	Use 482913 as your login code for Example
+-	Text YES to 12345 to confirm your subscription
+-	Reply Y to 55123 to confirm your appointment on 12/24
+482913	【au】確認コード：482913\n※このコードは10分間有効です。
+482913	[Instagram] 482913 は認証コードです。
+482913	認証コード: 482-913
+482913	ワンタイムパスワード 482 913
+482913	【楽天】認証コード 482913 を入力してください。
+482913	あなたの確認コードは「482913」です。
+482913	ログインしようとしています。コード：482913
+-	【楽天市場】注文番号 123456-20251205-0123456789 ご注文ありがとうございます
+-	お客様の会員ID 12345678 でログインしました
+-	Your 2025 annual report is ready.
+-	Flight JL123 departs at 18:30 from gate 52
+-	【楽天カード】ご利用速報 金額12,345円 承認番号 123456
+482913	【楽天銀行】ワンタイムパスワード：482913\nお問い合わせ 0570-00-0000
+482913	Your code is 482913. Order #123456 is on hold until you verify.
+-	Your parcel locker pickup code is 482913
+GW7C	ING: Introduce el codigo GW7C para confirmar tu operacion. Si no has sido tu quien ha realizado la operacion llamanos al 912066666
+4KAM	ING: Introduce el codigo 4KAM para acceder a ING de forma segura. Si no lo has solicitado, te recomendamos cambiar tu clave cuanto antes en tu Area personal.
+TF33	ING: Introduce el codigo TF33 para confirmar tu operacion. Si no has sido tu quien ha realizado la operacion llamanos al 912066666
