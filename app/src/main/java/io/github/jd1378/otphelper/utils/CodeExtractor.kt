@@ -23,6 +23,9 @@ private const val RAKUTEN_CARD_PREFIX =
 internal const val RAKUTEN_CARD_PHRASE =
     RAKUTEN_CARD_PREFIX + """(?=[0-9]{8}[ \t　]*[。．.])"""
 
+internal const val EMAIL_CLEANUP_PHRASE =
+    "(?<![a-zA-Z0-9._%+-])[a-zA-Z0-9._%+-]+@[a-zA-Z0-9-]+(?:\\.[a-zA-Z0-9-]+)+"
+
 object CodeExtractorDefaults {
   val sensitivePhrases =
       persistentListOf(
@@ -140,7 +143,7 @@ object CodeExtractorDefaults {
   val cleanupPhrases =
       persistentListOf(
           // Strip complete email addresses before stripping domains (upstream v1.20.7).
-          "(?<![a-zA-Z0-9._%+-])[a-zA-Z0-9._%+-]+@[a-zA-Z0-9-]+(?:\\.[a-zA-Z0-9-]+)+", // simpleEmailRegex
+          EMAIL_CLEANUP_PHRASE, // simpleEmailRegex
           "[a-zA-Z0-9][a-zA-Z0-9-]{0,61}\\.[a-zA-Z]{2,}(?:[.a-zA-Z]{0,3}(?=\\s+)|)", // simpleDomainRegex
           "['\"]",
           "Endziffer-\\d+",
@@ -184,7 +187,8 @@ object CodeExtractorDefaults {
           "バージョン(?:番号|コード)?",
           "ビルド(?:番号|コード)?",
           "郵便番号",
-          "\\b(?:coupon|promo|promotion|discount|referral|invite|gift|redeem(?:ption)?|product|item|color|qr|dress|source|error|status|order|reference|ref|request|application|transaction|invoice|receipt|tracking|shipment|booking|reservation|ticket|member|customer|contract|device|account|card|phone|telephone|serial|version|build|postal|zip|area|country)\\s*(?:code|id|number|no\\.?)\\b",
+          "(?:受取|受け取り|引換|引き換え|ロッカー|宅配ボックス|お届け)[\\s　]*(?:番号|コード)",
+          "\\b(?:coupon|promo|promotion|discount|referral|invite|gift|redeem(?:ption)?|product|item|color|qr|dress|source|error|status|order|reference|ref|request|application|transaction|invoice|receipt|tracking|shipment|booking|reservation|ticket|member|customer|contract|device|account|card|phone|telephone|serial|version|build|postal|zip|area|country|package|parcel|locker|pickup|pick-up|delivery)\\s*(?:code|id|number|no\\.?)\\b",
       )
 
   val strongOtpContextPhrases =
@@ -255,6 +259,14 @@ class CodeExtractor // this comment is to separate parts
     return Candidate(match, 1, 2, match.groupValues[2], ORIGIN_BOUND_SCORE - 1)
   }
 
+  // English imperative form used by several providers without the word "code", e.g.
+  // "Use 123456 to verify your account". The verb before and the authentication purpose after the
+  // token are both required, so "Text YES to 12345 to confirm" style subscription prompts do not
+  // match. Candidates still pass the same local competing-identifier checks as other heuristics.
+  private val imperativeCodeMatcher =
+      """${WORD_START}(use|enter|type)\s+([A-Za-z0-9]{4,10}|\d{3}[ -]\d{3})\s+(?:to|for)\s+(?:verify|confirm|authenticate|sign[-\s]?in|log[-\s]?in|complete\s+(?:your\s+)?(?:sign[-\s]?in|login|verification))$WORD_END"""
+          .toRegex(RegexOption.IGNORE_CASE)
+
   val generalCodeMatcher: Regex =
       """(${sensitivePhrases.joinToString("|")})(?:\s*(?!${
         skipPhrases.joinToString("|")
@@ -264,7 +276,7 @@ class CodeExtractor // this comment is to separate parts
         )
       })|[\d\u0660-\u0669\u06F0-\u06F9][^\da-zA-Z\u0660-\u0669\u06F0-\u06F9]))*\s*[:：܃︓﹕]?\s*(["'「]?)${
         ""
-      }([\d\u0660-\u0669\u06F0-\u06F9a-zA-Z\-]{4,}|(?: [\d\u0660-\u0669\u06F0-\u06F9a-zA-Z]){4,}|)\2?(?:[^\d\u0660-\u0669\u06F0-\u06F9a-zA-Z]|${'$'})"""
+      }([\d\u0660-\u0669\u06F0-\u06F9]{3}[ \u3000][\d\u0660-\u0669\u06F0-\u06F9]{3}(?![\d\u0660-\u0669\u06F0-\u06F9])|[\d\u0660-\u0669\u06F0-\u06F9a-zA-Z\-]{4,}|(?: [\d\u0660-\u0669\u06F0-\u06F9a-zA-Z]){4,}|)\2?(?:[^\d\u0660-\u0669\u06F0-\u06F9a-zA-Z]|${'$'})"""
           .toRegex(
               setOf(
                   RegexOption.IGNORE_CASE,
@@ -355,10 +367,17 @@ class CodeExtractor // this comment is to separate parts
           candidateFromMatch(str, match, phraseGroup = 2, codeGroup = 1, code = code)
         }
 
+    val imperativeCandidates =
+        imperativeCodeMatcher.findAll(str).mapNotNull { match ->
+          val code = normalizeCode(match.groups[2]?.value)
+          if (code == null || code.none { it.isDigit() }) return@mapNotNull null
+          candidateFromMatch(str, match, phraseGroup = 1, codeGroup = 2, code = code)
+        }
+
     // Mature SMS parsers rank competing candidates rather than accepting the first code-looking
     // token. Phrase/code proximity is the primary heuristic: an account/order number merely near a
     // later verification phrase must not outrank the code immediately attached to that phrase.
-    return selectBestCandidate((generalCandidates + specialCandidates).toList())
+    return selectBestCandidate((generalCandidates + specialCandidates + imperativeCandidates).toList())
   }
 
   private fun candidateFromMatch(

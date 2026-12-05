@@ -47,3 +47,16 @@ Instrumentation coverage constructs a MessagingStyle notification with numeric c
 ## Rakuten Card transaction authentication
 
 Match only the issuer-labelled transaction format with JPY amount, explicit `入力内容は`, and exactly eight digits followed by a sentence terminator. Do not add bare `入力内容` as a generic detection phrase. Preserve the user-editable phrase-list opt-out. Test with synthetic numbers only; the amount and telephone number must never be selected. Unrelated input values, other issuers, and wrong-length numbers must not trigger this rule.
+
+Persisted-list note: the issuer rule only works while `RAKUTEN_CARD_PHRASE` is in the user's sensitive list. Phrase-default version 3 inserts it once into customized lists derived from a default profile (see `PROJECT_CONTINUITY.md`); a user who deletes it afterwards keeps it deleted.
+
+## Japanese/English corpus
+
+`app/src/test/resources/fork_detection_corpus.tsv` is run line by line through `NotificationCodeSelector` by `ForkDetectionCorpusTest`. Format: `expected<TAB>message`, `-` for "no code", `\n` for a notification line break, synthetic digits only. Append real failures there before touching heuristics.
+
+Rules added with the corpus (2026-12-05):
+
+1. English imperative form `Use|Enter|Type <4-10 alnum with a digit> to|for verify|confirm|authenticate|sign in|log in|complete …` is a built-in candidate source. Both the verb before and the authentication purpose after the token are required, so `Text YES to 12345 to confirm` subscription prompts do not match. It still passes the local competing-identifier checks.
+2. After an authentication phrase, a `3 digits + space + 3 digits` group (`482 913`, also full-width space) is one code. The group must not be followed by another digit, so `123 4567` style values are not merged.
+3. Package/parcel/locker/pickup/delivery codes and Japanese 受取/引換/ロッカー/宅配ボックス/お届け numbers are competing identifiers.
+4. Upstream PR #242: a digit followed by a letter no longer ends the code scan, so 4-character alphanumeric codes such as `GW7C` / `4KAM` are found.
