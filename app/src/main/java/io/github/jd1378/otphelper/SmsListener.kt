@@ -15,6 +15,7 @@ import androidx.work.workDataOf
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.jd1378.otphelper.di.AutoUpdatingListenerUtils
 import io.github.jd1378.otphelper.di.DETECTION_LOCK
+import io.github.jd1378.otphelper.di.RecentDetectedCodesHolder
 import io.github.jd1378.otphelper.di.RecentDetectedMessage
 import io.github.jd1378.otphelper.di.RecentDetectedMessageHolder
 import io.github.jd1378.otphelper.repository.IgnoredNotifsRepository
@@ -35,8 +36,11 @@ class SmsListener : BroadcastReceiver() {
 
   @Inject lateinit var ignoredNotifsRepository: IgnoredNotifsRepository
 
+  @Inject lateinit var recentDetectedCodesHolder: RecentDetectedCodesHolder
+
   companion object {
     val TAG = "SmsListener"
+    const val SMS_FALLBACK_PACKAGE = "android.telephony.sms"
 
     fun hasSmsPermission(context: Context): Boolean {
       return ActivityCompat.checkSelfPermission(context, Manifest.permission.RECEIVE_SMS) ==
@@ -132,25 +136,39 @@ class SmsListener : BroadcastReceiver() {
           if (code.isNullOrEmpty()) {
             AppLogger.d(TAG, "no code found in message")
           } else {
-            val ignored =
+            // null means the lookup failed or timed out. CodeDetectedWorker repeats the
+            // authoritative ignore check, so an unknown state still delivers the code but never
+            // registers the message for automatic read/dismiss actions.
+            val ignored: Boolean? =
                 try {
                   runBlocking {
                     withTimeoutOrNull(1_000) {
                       ignoredNotifsRepository.isIgnored("", null, null, smsOrigin = displayOrigin)
-                    } ?: true
+                    }
                   }
                 } catch (error: Exception) {
-                  AppLogger.e(TAG, "SMS ignore lookup failed; skipping detection", error)
-                  true
+                  AppLogger.e(TAG, "SMS ignore lookup failed; deferring to worker", error)
+                  null
                 }
-            // Do not register ignored senders in the recent-message holder used for auto-actions.
-            if (ignored) continue
+            if (ignored == true) {
+              AppLogger.d(TAG, "code detected but sms origin is in ignored list")
+              continue
+            }
+            // Multi-part SMS and carrier re-deliveries can repeat the same code (upstream PR #244).
+            val signature = RecentDetectedCodesHolder.signature("sms:$displayOrigin", code)
+            if (recentDetectedCodesHolder.isDuplicate(signature, System.currentTimeMillis())) {
+              AppLogger.d(TAG, "duplicate SMS detection skipped")
+              continue
+            }
             AppLogger.i(TAG, "code detected in SMS, enqueueing CodeDetectedWorker")
             val data: Data
             try {
               data =
                   workDataOf(
-                      "packageName" to Telephony.Sms.getDefaultSmsPackage(context),
+                      // getDefaultSmsPackage can be null on tablets, secondary users or when no
+                      // SMS role holder exists (upstream PR #243).
+                      "packageName" to
+                          (Telephony.Sms.getDefaultSmsPackage(context) ?: SMS_FALLBACK_PACKAGE),
                       "is_sms" to true,
                       "smsOrigin" to displayOrigin,
                       "text" to text,
@@ -160,12 +178,14 @@ class SmsListener : BroadcastReceiver() {
               AppLogger.e(TAG, "SMS too large to check, skipping it...", e)
               return
             }
-            synchronized(DETECTION_LOCK) {
-              recentDetectedMessageHolder.message =
-                  RecentDetectedMessage(
-                      messageBody.substring(0, minOf(messageBody.length, 25)),
-                      System.currentTimeMillis(),
-                  )
+            if (ignored == false) {
+              synchronized(DETECTION_LOCK) {
+                recentDetectedMessageHolder.message =
+                    RecentDetectedMessage(
+                        messageBody.substring(0, minOf(messageBody.length, 25)),
+                        System.currentTimeMillis(),
+                    )
+              }
             }
             val work = OneTimeWorkRequestBuilder<CodeDetectedWorker>().setInputData(data).build()
             WorkManager.getInstance(context).enqueue(work)

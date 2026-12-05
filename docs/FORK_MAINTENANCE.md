@@ -2,7 +2,7 @@
 
 This fork tracks [`jd1378/otphelper`](https://github.com/jd1378/otphelper) while maintaining a HONOR MagicOS resilience layer, Android 15/16 notification-recovery paths, safer OTP extraction, phrase-list portability, redacted diagnostics, permanent signing discipline, and reproducible CI contracts.
 
-The canonical current-state entry point is [`CURRENT_HANDOFF.md`](CURRENT_HANDOFF.md), which points to [`PROJECT_CONTINUITY.md`](PROJECT_CONTINUITY.md). This file records **stable architectural preservation rules**, not a second copy of changing release/signing state. When exact current state matters, the continuity ledger, Draft PR #1, and current-head CI win.
+The canonical current-state entry point is [`CURRENT_HANDOFF.md`](CURRENT_HANDOFF.md), which points to [`PROJECT_CONTINUITY.md`](PROJECT_CONTINUITY.md). This file records **stable architectural preservation rules**, not a second copy of changing release/signing state. When exact current state matters, the continuity ledger, `main`, open PRs and current-head CI win.
 
 ## Decision rule
 
@@ -59,6 +59,8 @@ Ordinary app startup must not require Shizuku.
 The normal flavor retains the upstream SMS receiver. SMS mode is independent of NotificationListenerService, Accessibility, and Shizuku.
 
 Workers and diagnostics remain mode-aware. Notification-listener failure is not an application fault while SMS mode is selected.
+
+The receiver checks the ignored-sender list before registering a message for automatic read/dismiss actions. If that lookup fails or exceeds one second, the code is still handed to `CodeDetectedWorker` (which repeats the authoritative ignore check) but no automatic action is armed. Identical sender+code pairs within five seconds (multi-part SMS, carrier re-delivery) are enqueued once.
 
 ## Notification-field and OTP extraction invariants
 
@@ -234,13 +236,15 @@ Current Android CI validates, among other things:
 
 The independent privacy workflow validates DataStore-only Android backup rules, encryption gating, absence of committed private signing/app-data/evidence material, signing-transport contracts, and the physical-evidence collector's minimization/redaction/hash behavior.
 
-Do not hard-code a “latest passing SHA” in architecture documentation. Draft PR #1 and current-head workflow results are the validation source of truth.
+Do not hard-code a “latest passing SHA” in architecture documentation. Current-head workflow results on `main` and open PRs are the validation source of truth.
 
 ## Upstream synchronization
 
 Before every upstream sync, refresh both the current release and `jd1378/otphelper:main`; never rely on an old handoff SHA.
 
-The weekly/manual sync workflow attempts a merge into a dated bot branch. A clean merge opens a Draft PR and relies on ordinary PR checks. A conflict records base/upstream SHAs, unmerged paths, and Git status in a retained artifact/job summary and fails visibly.
+The daily/manual sync workflow merges upstream `main` into a `bot/upstream-sync-<sha>` branch and calls Android CI, privacy contracts and the upstream full build on that commit itself (GITHUB_TOKEN events never start other workflows). Only when every check passes is `main` fast-forwarded and a fixed-signed prerelease published. A conflict or failed stage records base/upstream SHAs, incoming commits, changed files and unmerged paths in the `upstream-sync-report` artifact, the job summary and the issue "Upstream sync needs attention", and fails visibly. Open upstream PRs are not part of upstream `main`; review them by hand (see the continuity ledger).
+
+The automated gate is only as strong as the tests. Before relying on it for a new fork feature, add a unit/instrumentation test or corpus entry that would fail if an upstream change broke that feature.
 
 Review conflicts deliberately. Do not accept `ours` or `theirs` wholesale for architecture-sensitive files. In particular review Manifests/backup XML, persistence and notification paths, Shizuku integration, DataStore/phrase migration, dependencies/permissions, signing/release workflows, version identity, resources, and maintained regression tests.
 
@@ -259,7 +263,7 @@ A self-test notification proves extraction/downstream handling only; it does not
 - `OTP_DETECTION_REGRESSIONS.md`: durable extraction and notification-field invariants.
 - `SIGNING_MIGRATION.md`: one-time operator migration runbook.
 - `HONOR_PHYSICAL_TEST_PLAN.md`: physical release evidence gate.
-- Draft PR #1: implementation/CI merge gate.
+- `main` + pull requests: implementation/CI merge gate; `upstream-sync.yml`: automated upstream gate.
 - This file: stable architecture and upstream-preservation rules.
 
 Do not add another contradictory “final state” or duplicate exact signing state into an older handoff. Update the canonical files instead.
