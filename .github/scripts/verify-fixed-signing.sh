@@ -42,9 +42,9 @@ fi
 
 for apk in "${apks[@]}"; do
   output="$($apksigner verify --print-certs "$apk" 2>&1)"
-  # apksigner versions label the signer differently ("Signer #1", "Signer (minSdkVersion=...)").
+  # apksigner versions label the signer differently ("Signer #1 certificate", "V3.0 Signer: certificate").
   actual="$(printf '%s\n' "$output" \
-    | sed -n 's/^Signer[^:]*certificate SHA-256 digest: //p' \
+    | sed -n 's/^.*Signer.*certificate SHA-256 digest: *//p' \
     | head -n 1 \
     | tr -d ':[:space:]' \
     | tr '[:upper:]' '[:lower:]')"

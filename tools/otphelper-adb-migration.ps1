@@ -190,7 +190,7 @@ function Get-InstalledCertificateSha256 {
         }
         $match = [regex]::Match(
             ($output -join "`n"),
-            '(?im)^Signer #1 certificate SHA-256 digest:\s*([0-9a-f:]+)\s*$'
+            '(?im)^.*Signer.*certificate SHA-256 digest:\s*([0-9a-f:]+)\s*$'
         )
         if (-not $match.Success) {
             throw 'apksigner did not report a signer SHA-256 digest for the installed APK.'
