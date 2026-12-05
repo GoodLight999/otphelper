@@ -1,5 +1,7 @@
 # Permanent signing migration
 
+> 2026-12-05: the identity below replaced the earlier, never-deployed permanent identity with the operator's explicit approval. The previously installed app had been uninstalled, so no data migration was required for that change; Phases 0–4 apply only to an installation signed by some other key.
+
 This runbook governs the one-time transition from the unrecoverable ephemeral test signature to the permanent signing identity now selected for this OTP Helper fork.
 
 Android accepts an ordinary in-place APK update only when the new APK is signed by the same signing identity as the installed APK. The old physical-test APK was signed on an ephemeral GitHub Actions runner and its private key no longer exists, so the first transition to the permanent signer requires a guarded reinstall/restore. After that transition, all fork builds must keep the permanent identity below.
@@ -10,7 +12,7 @@ Repository: `GoodLight999/otphelper`
 
 Public certificate SHA-256:
 
-`6f8ad841a7c0aa63a05f6efdb204a20881b4aebee2fee0834c80f84aa6a7b8a9`
+`ccde0bc5415e3ed83e2bc444eadcd580d45f91fbf665a7e1c806312f85258301`
 
 Authoritative public pin:
 
@@ -88,7 +90,7 @@ Before touching the phone, require the dispatched run to prove all of the follow
 3. `Verify fixed signing keystore` runs rather than skips;
 4. `Verify fixed signing certificate` runs rather than skips;
 5. `Upload fixed-signed installable APKs` runs rather than skips and produces `otphelper-magic-os-fixed-signed-apks`;
-6. every distributable APK reports certificate SHA-256 `6f8ad841a7c0aa63a05f6efdb204a20881b4aebee2fee0834c80f84aa6a7b8a9`.
+6. every distributable APK reports certificate SHA-256 `ccde0bc5415e3ed83e2bc444eadcd580d45f91fbf665a7e1c806312f85258301`.
 
 If signing Secrets are absent, ordinary CI may use a disposable key only for non-distributable validation. It must refuse to publish that APK as an installable artifact.
 
@@ -106,7 +108,7 @@ Only after the backup and fixed-signer CI checks succeed:
 pwsh ./tools/otphelper-adb-migration.ps1 `
   -Action Restore `
   -BackupDirectory ./otphelper-adb-backup `
-  -ExpectedCertificateSha256 '6f8ad841a7c0aa63a05f6efdb204a20881b4aebee2fee0834c80f84aa6a7b8a9' `
+  -ExpectedCertificateSha256 'ccde0bc5415e3ed83e2bc444eadcd580d45f91fbf665a7e1c806312f85258301' `
   -ConfirmRestore
 ```
 
