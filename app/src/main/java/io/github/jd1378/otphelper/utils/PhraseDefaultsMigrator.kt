@@ -8,9 +8,15 @@ import io.github.jd1378.otphelper.UserSettings
  * Phrase lists are user-editable, so a migration must never append new defaults blindly. We only
  * replace a list when it is byte-for-byte equal to a known historical default list. Any edit,
  * deletion, reordering, import, or custom-only list is treated as intentional user configuration.
+ *
+ * Version 3 adds one narrow exception: phrases that first shipped in version 2 never existed in any
+ * earlier default, so their absence from a customized list cannot be a deliberate removal. They are
+ * inserted into customized lists that still share at least one entry with a historical default
+ * profile. Empty and custom-only lists stay untouched, and a later removal is respected because the
+ * stored version is then current.
  */
 object PhraseDefaultsMigrator {
-  const val CURRENT_VERSION = 2
+  const val CURRENT_VERSION = 3
 
   internal val legacySensitiveV1205 =
       listOf(
@@ -279,6 +285,27 @@ object PhraseDefaultsMigrator {
           "share OTP",
       )
 
+  // Phrases first shipped with phrase-default version 2. Both belong at the front: the issuer phrase
+  // is checked by exact value, and email cleanup must run before the domain cleanup alternative.
+  internal val sensitiveIntroducedInV2 = listOf(RAKUTEN_CARD_PHRASE)
+  internal val cleanupIntroducedInV2 = listOf(EMAIL_CLEANUP_PHRASE)
+
+  private val historicalSensitive by lazy {
+    (legacySensitiveV1205 + legacySensitiveV1206 + legacySensitiveForkV1 + legacySensitiveV1207)
+        .toSet()
+  }
+  private val historicalCleanup by lazy { (legacyCleanup + legacyCleanupV1207).toSet() - EMAIL_CLEANUP_PHRASE }
+
+  private fun insertMissing(
+      current: List<String>,
+      additions: List<String>,
+      historicalDefaults: Set<String>,
+  ): List<String> {
+    if (current.none { it in historicalDefaults }) return current
+    val missing = additions.filterNot { it in current }
+    return if (missing.isEmpty()) current else missing + current
+  }
+
   fun migrate(settings: UserSettings): UserSettings {
     if (settings.phraseDefaultsVersion >= CURRENT_VERSION) return settings
 
@@ -301,14 +328,23 @@ object PhraseDefaultsMigrator {
           settings.cleanupPhrasesList
         }
 
+    val customizedSensitive =
+        if (sensitive === settings.sensitivePhrasesList)
+            insertMissing(sensitive, sensitiveIntroducedInV2, historicalSensitive)
+        else sensitive
+    val customizedCleanup =
+        if (cleanup === settings.cleanupPhrasesList)
+            insertMissing(cleanup, cleanupIntroducedInV2, historicalCleanup)
+        else cleanup
+
     return settings
         .toBuilder()
         .clearSensitivePhrases()
-        .addAllSensitivePhrases(sensitive)
+        .addAllSensitivePhrases(customizedSensitive)
         .clearIgnoredPhrases()
         .addAllIgnoredPhrases(ignored)
         .clearCleanupPhrases()
-        .addAllCleanupPhrases(cleanup)
+        .addAllCleanupPhrases(customizedCleanup)
         .setPhraseDefaultsVersion(CURRENT_VERSION)
         .build()
   }
