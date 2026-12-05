@@ -41,9 +41,11 @@ Open upstream PRs are not merged upstream, so the daily sync never brings them i
 
 The fork has one permanent signing identity. Android update continuity depends on preserving this exact private key.
 
+Signer history: the first permanent identity (`6f8ad841…b8a9`) was never installed in GitHub Secrets and its private backup was lost. On 2026-12-05 the operator explicitly approved replacing it; no installation signed by it existed (the old app had been uninstalled). The identity below was generated on that date and is the only valid one from now on. Treat any further replacement the same way: only with explicit operator approval, recorded here.
+
 Public certificate SHA-256:
 
-`6f8ad841a7c0aa63a05f6efdb204a20881b4aebee2fee0834c80f84aa6a7b8a9`
+`ccde0bc5415e3ed83e2bc444eadcd580d45f91fbf665a7e1c806312f85258301`
 
 The authoritative public pin is committed at:
 
@@ -95,15 +97,11 @@ The default verification dispatch is `ci.yml` on `main`. Override with `-Verific
 
 After configuration, require the dispatched Android CI run to show `Verify fixed signing keystore`, `Verify fixed signing certificate`, and fixed-signed APK artifact upload executing successfully rather than skipping.
 
-### Private-key recovery across ChatGPT threads
+### Private-key recovery
 
-Normal cross-thread work does **not** require reading the private JKS: future threads can read this repository ledger and CI can consume the GitHub Actions Secrets without exposing their values.
+Normal work does **not** require reading the private JKS: CI consumes the four GitHub Actions Secrets, which cannot be read back. The operator received the JKS and a private text file `otphelper-signing-secrets-PRIVATE.txt` (the four Secret values) on 2026-12-05 and must keep them outside this repository (password manager or offline backup). Never quote their contents into chat, PRs, issues, commits, logs or documentation.
 
-A private recovery artifact named `otphelper-signing-vault-PRIVATE.txt` was generated for the operator. Assistant-side File Library search has **not confirmed that this newly generated artifact is indexed project-wide**. Therefore this repository must not assume that future ChatGPT threads can retrieve it automatically.
-
-For guaranteed ChatGPT-side disaster recovery, the operator should add that private vault file to the ChatGPT project's private files/File Library once. A future thread should search for that exact filename only if the four GitHub Secrets must actually be reconstructed. Never quote its secret contents into chat, PRs, issues, commits, logs, or public documentation.
-
-Even if the private vault is temporarily unavailable, do not generate a replacement signer. Restore the existing JKS from another backup or leave distribution blocked.
+If the Secrets ever need to be re-created, use that backup. Do not generate a replacement signer unless the operator explicitly decides to rotate again.
 
 ## Upstream 1.20.7 sync policy
 
