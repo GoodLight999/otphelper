@@ -41,9 +41,10 @@ if (( ${#apks[@]} == 0 )); then
 fi
 
 for apk in "${apks[@]}"; do
-  output="$($apksigner verify --print-certs "$apk")"
+  output="$($apksigner verify --print-certs "$apk" 2>&1)"
+  # apksigner versions label the signer differently ("Signer #1", "Signer (minSdkVersion=...)").
   actual="$(printf '%s\n' "$output" \
-    | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' \
+    | sed -n 's/^Signer[^:]*certificate SHA-256 digest: //p' \
     | head -n 1 \
     | tr -d ':[:space:]' \
     | tr '[:upper:]' '[:lower:]')"
@@ -52,6 +53,9 @@ for apk in "${apks[@]}"; do
     echo "Signing certificate mismatch: $apk" >&2
     echo "pinned=$expected" >&2
     echo "actual=$actual" >&2
+    echo "apksigner ($apksigner) output:" >&2
+    printf '%s\n' "$output" | grep -v -i 'digest' >&2 || true
+    printf '%s\n' "$output" | grep -i 'SHA-256' >&2 || true
     exit 1
   fi
 
