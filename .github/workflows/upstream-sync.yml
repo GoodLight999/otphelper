@@ -75,7 +75,7 @@ jobs:
             echo
             echo "## Incoming upstream commits"
             echo
-            git log --no-merges --format='- `%h` %s (%an)' "$base_sha..$upstream_sha"
+            git log --no-merges --format='- %h %s (%an)' "$base_sha..$upstream_sha"
             echo
             echo "## Upstream files changed"
             echo
@@ -87,7 +87,7 @@ jobs:
               echo
               echo "## Merge conflict"
               echo
-              git diff --name-only --diff-filter=U | sed 's/^/- `/; s/$/`/'
+              git diff --name-only --diff-filter=U | sed 's/^/- /'
               echo
               echo '```text'
               git status --short
